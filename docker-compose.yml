@@ -1,0 +1,107 @@
+version: '3.8'
+
+services:
+
+  # ── MySQL 8.0 ─────────────────────────────────────────────────────────────
+  cinebook-mysql:
+    image: mysql:8.0
+    container_name: cinebook-mysql
+    environment:
+      MYSQL_ROOT_PASSWORD: cinebook123
+      MYSQL_CHARACTER_SET_SERVER: utf8mb4
+      MYSQL_COLLATION_SERVER: utf8mb4_unicode_ci
+    ports:
+      - "3306:3306"
+    volumes:
+      - cinebook-mysql-data:/var/lib/mysql
+    command: --default-authentication-plugin=mysql_native_password
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-pcinebook123"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ── Nacos 2.2.3（单机模式）──────────────────────────────────────────────
+  cinebook-nacos:
+    image: nacos/nacos-server:v2.2.3
+    platform: linux/amd64
+    container_name: cinebook-nacos
+    environment:
+      MODE: standalone
+      NACOS_AUTH_ENABLE: "false"
+    ports:
+      - "8848:8848"
+      - "9848:9848"
+    volumes:
+      - cinebook-nacos-data:/home/nacos/data
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8848/nacos/actuator/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 8
+
+  # ── Seata Server 1.6.1（注册到 Nacos）───────────────────────────────────
+  cinebook-seata:
+    image: seataio/seata-server:1.6.1
+    container_name: cinebook-seata
+    environment:
+      SEATA_IP: 127.0.0.1
+      SEATA_PORT: 8091
+      STORE_MODE: db
+      # 使用 Nacos 作为注册中心
+      SEATA_CONFIG_NAME: file:/root/seata-config/registry
+    ports:
+      - "8091:8091"
+      - "7091:7091"
+    volumes:
+      - ./seata-config:/root/seata-config
+    depends_on:
+      cinebook-nacos:
+        condition: service_healthy
+      cinebook-mysql:
+        condition: service_healthy
+
+  # ── RocketMQ NameServer ────────────────────────────────────────────────
+  cinebook-rocketmq-namesrv:
+    image: apache/rocketmq:5.1.4
+    platform: linux/amd64
+    container_name: cinebook-rocketmq-namesrv
+    command: sh mqnamesrv
+    ports:
+      - "9876:9876"
+    volumes:
+      - cinebook-rocketmq-namesrv-data:/home/rocketmq/store
+
+  # ── RocketMQ Broker ────────────────────────────────────────────────────
+  cinebook-rocketmq-broker:
+    image: apache/rocketmq:5.1.4
+    platform: linux/amd64
+    container_name: cinebook-rocketmq-broker
+    command: sh mqbroker -n cinebook-rocketmq-namesrv:9876 autoCreateTopicEnable=true
+    environment:
+      JAVA_OPT_EXT: "-Xms256m -Xmx512m"
+    ports:
+      - "10909:10909"
+      - "10911:10911"
+    volumes:
+      - cinebook-rocketmq-broker-data:/home/rocketmq/store
+    depends_on:
+      - cinebook-rocketmq-namesrv
+
+  # ── RocketMQ Dashboard ─────────────────────────────────────────────────
+  cinebook-rocketmq-dashboard:
+    image: apacherocketmq/rocketmq-dashboard:latest
+    platform: linux/amd64
+    container_name: cinebook-rocketmq-dashboard
+    environment:
+      JAVA_OPTS: "-Drocketmq.namesrv.addr=cinebook-rocketmq-namesrv:9876"
+    ports:
+      - "9001:8082"
+    depends_on:
+      - cinebook-rocketmq-namesrv
+
+volumes:
+  cinebook-mysql-data:
+  cinebook-nacos-data:
+  cinebook-rocketmq-namesrv-data:
+  cinebook-rocketmq-broker-data:

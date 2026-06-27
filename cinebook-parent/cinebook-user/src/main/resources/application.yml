@@ -1,0 +1,36 @@
+server:
+  port: 8081
+
+spring:
+  application:
+    name: cinebook-user
+  datasource:
+    url: jdbc:mysql://localhost:3306/cinebook_user?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai
+    username: root
+    password: cinebook123
+    driver-class-name: com.mysql.cj.jdbc.Driver
+  cloud:
+    nacos:
+      discovery:
+        server-addr: localhost:8848
+
+seata:
+  enabled: true
+  application-id: ${spring.application.name}
+  tx-service-group: cinebook-tx-group
+  service:
+    vgroup-mapping:
+      cinebook-tx-group: default
+  registry:
+    type: nacos
+    nacos:
+      server-addr: localhost:8848
+
+mybatis-plus:
+  configuration:
+    map-underscore-to-camel-case: true
+  global-config:
+    db-config:
+      logic-delete-field: deleted
+      logic-delete-value: 1
+      logic-not-delete-value: 0
